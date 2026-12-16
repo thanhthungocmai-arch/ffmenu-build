@@ -14,11 +14,23 @@ jobs:
             $zip = Get-ChildItem -Filter *.zip | Select-Object -First 1
             if ($zip) { Expand-Archive -Path $zip.FullName -DestinationPath . -Force }
           }
-          if (-not (Test-Path .\BUILD.ps1)) { throw "BUILD.ps1 not found" }
-      - name: Build patch bytes
+      - name: Build bytes
         shell: pwsh
-        run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\BUILD.ps1 -BackupRoot .\backups
+        run: |
+          node menu/source/build.cjs toolchain
+          if ($LASTEXITCODE -ne 0) { throw "build.cjs failed" }
+          node menu/source/package.cjs
+          if ($LASTEXITCODE -ne 0) { throw "package.cjs failed" }
+      - name: Kiem tra bytes
+        shell: pwsh
+        run: |
+          $f = "menu/source/dist/Assembly-CSharp-patch.bytes"
+          if (-not (Test-Path $f)) { throw "missing $f" }
+          $b = [IO.File]::ReadAllBytes($f)
+          Write-Host ("size: " + $b.Length)
+          Write-Host ("magic: " + (($b[0..7] | ForEach-Object { $_.ToString('x2') }) -join ''))
+          (Get-FileHash $f -Algorithm SHA256).Hash
       - uses: actions/upload-artifact@v4
         with:
           name: patch-bytes
-          path: exports/**/*
+          path: menu/source/dist/**
